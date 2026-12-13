@@ -1205,26 +1205,13 @@ end
 local worldScenes={}
 local worldLastIndex=-1
 local lyricSpread=clamp(tonumber(hudSettings.spread) or 30,0,60)
-NC.lyricHeight=clamp(tonumber(hudSettings.height) or 4,3,40)
-if hudSettings.height and tonumber(hudSettings.height) and tonumber(hudSettings.height)<3 then hudSettings.height=3 end
+NC.lyricHeight=clamp(tonumber(hudSettings.height) or 0,-10,40)
 NC.lyricOpacity=clamp(tonumber(hudSettings.opacity) or 1,0.2,1)
 local lyricScale=clamp(tonumber(hudSettings.scale) or 1,.5,3)
 NC.lyricStyle=hudSettings.lyricStyle or "alternate"
-NC.lyricEffect=hudSettings.lyricEffect or "standard"
 NC.build = "746-scale-effect"   -- 启动标记
 print("[PLAYER] build " .. NC.build)
 NC.preferCache=hudSettings.preferCache==true   -- 接口限速时优先用已下载的本地缓存
--- 文字效果预设：weight 描边粗细 / opa 描边不透明 / pop 逐字弹跳 / wig 抖动 / amp 抖动幅度
-local LYRIC_EFFECTS={
-    standard={weight=2.8,opa=.9, pop=true, wig=true, amp=.07},
-    neon    ={weight=4.8,opa=1,  pop=true, wig=false,amp=0  },
-    soft    ={weight=1.2,opa=.55,pop=false,wig=true, amp=.05},
-    bold    ={weight=6.2,opa=1,  pop=false,wig=false,amp=0  },
-    float   ={weight=2.6,opa=.85,pop=true, wig=true, amp=.14},
-}
-local function lyricFX()
-    return LYRIC_EFFECTS[NC.lyricEffect] or LYRIC_EFFECTS.standard
-end
 local function codeChars(str)
     local out={}
     local ok=pcall(function()
@@ -1341,13 +1328,10 @@ do
         local face=Type.loaded[opt.key]
         if face then node.FontFace=face else node.Font=builtin(opt) end
         local stroke=props.stroke
-        local fx=lyricFX()
-        local weight=fx.weight
-        local opacity=fx.opa
-        stroke.Enabled=weight>0 and hudEnabled("lyricOutline",true)
+        stroke.Enabled=Type.weight>0 and hudEnabled("lyricOutline",true)
         stroke.Color=Type.stroke()
-        stroke.Thickness=math.max(.1,weight*(props.world and (props.back and 1.85 or 1) or node.TextSize/52))
-        if not props.world then stroke.Transparency=1-opacity*(1-node.TextTransparency) end
+        stroke.Thickness=math.max(.1,Type.weight*(props.world and (props.back and 1.85 or 1) or node.TextSize/52))
+        if not props.world then stroke.Transparency=1-Type.opacity*(1-node.TextTransparency) end
         node.TextStrokeTransparency=1
     end
     function Type.paint(node,text,stroke,back,lang)
@@ -1686,7 +1670,7 @@ do
         local side=w>h and h<500
         local distance=line.on and line.dist or lyricDistance
         local scale=(line.on and line.size/16 or lyricScale)*NC.LYR.size/14
-        local height=line.on and line.height-12 or math.max(NC.lyricHeight,3)
+        local height=line.on and line.height-12 or NC.lyricHeight
         local halfY=math.tan(math.rad(cam.FieldOfView)*.5)*distance
         local halfX=halfY*w/h
         local style=NC.lyricStyle or "alternate"
@@ -1699,14 +1683,14 @@ do
             local dir=(cueIndex%2==0) and 1 or -1
             xs=side and (dir*.36) or (dir*.22)
         end
-        local ys=phone and .16 or side and .10 or .31
+        local ys=phone and .16 or side and .015 or .31
         local sway=(cueIndex%2==0 and 1 or -1)*lyricSpread/30
         if not line.on then
             xs+=sway*(phone and .036 or side and .023 or .095)
             ys+=sway*.024
         end
         local base=cam.CFrame
-        local initial=math.clamp(ys*halfY+height,halfY*.10,halfY*.72)
+        local initial=math.clamp(ys*halfY+height,-halfY*.69,halfY*.72)
         local center=base:PointToWorldSpace(Vector3.new(xs*halfX,initial,-distance))
         local target=base.Position
         if line.on and not line.faceCam and line.faceMode=="char" then
@@ -1796,8 +1780,8 @@ do
                 face=pose*g.rest
                 if not still and phase<1 and t>=0 then
                     local pulse=math.sin(phase*math.pi)
-                    local pop=lyricFX().pop or hudEnabled("wordPop",true) or NC.LYR.anim=="弹跳"
-                    local tilt=(lyricFX().wig and lyricFX().amp or 0)*math.sin(j*3)*pulse
+                    local pop=hudEnabled("wordPop",true) or NC.LYR.anim=="弹跳"
+                    local tilt=hudEnabled("wiggle",true) and .07*math.sin(j*3)*pulse or 0
                     face*=CFrame.new(0,pop and .22*pulse*s.em or 0,.34*pulse*s.em)*CFrame.Angles(tilt,tilt,0)
                 end
                 g.phase=phase
@@ -3321,9 +3305,6 @@ local function addHUD(name,caption,width,height,x,y,transparent)
     if type(hudSettings.transforms)~="table" then hudSettings.transforms={} end
     local saved=hudSettings.transforms[name]
     local data=table.clone(defaults)
-    if name=="island" or name=="info" then
-        data.scale=0.25      -- 卡片与灵动岛强制 1/4 大小（覆盖旧配置）
-    end
     if type(saved)=="table" then
         for k,v in pairs(data) do data[k]=tonumber(saved[k]) or v end
     end
@@ -3379,7 +3360,6 @@ end
 
 local function buildIsland()
     local island=addHUD("island","悬浮条",320,48,.5,.062,true)
-    pcall(function() if island and island.scale then island.scale.Scale = .25 end end)
     hud.island=island
     island.Radius.CornerRadius=UDim.new(0,26)
     local face=plate(island,24)
@@ -3405,7 +3385,6 @@ local function buildIsland()
 end
 local function buildCompact()
     local card=addHUD("info","歌曲",338,116,.16,.26,true)
-    pcall(function() if card and card.scale then card.scale.Scale = .25 end end)
     hud.info=card
     card.Radius.CornerRadius=UDim.new(0,21)
     local face=plate(card,21)
@@ -3989,15 +3968,6 @@ function UI.page(kind,resize)
             range("Spread","散布角度",lyricSpread,0,60,1,function(v) lyricSpread=v end)
             range("Height","高度",NC.lyricHeight,-10,40,1,function(v) NC.lyricHeight=v end)
             range("Opacity","不透明度",NC.lyricOpacity,.2,1,.1,function(v) NC.lyricOpacity=v end)
-            local effects={"标准","霓虹","柔和","粗黑","漂浮"}
-            local keys={"standard","neon","soft","bold","float"}
-            local curFx=1
-            for i,k in ipairs(keys) do if NC.lyricEffect==k then curFx=i end end
-            choose("文字效果",effects,curFx,function(i)
-                NC.lyricEffect=keys[i]
-                hudSettings.lyricEffect=NC.lyricEffect
-    hudSettings.preferCache=NC.preferCache
-            end)
             toggle("wordPop","文字弹跳",true)
             toggle("wiggle","轻微抖动",true)
         elseif hudSettings.lyricDisplay=="screen" then
